@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::net::IpAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use oxidian_core::{Allowlist, Config, Finding, Protocol, Service};
@@ -11,10 +11,54 @@ use uuid::Uuid;
 
 use crate::persist;
 
+#[derive(clap::Args, Debug)]
+pub struct ScanArgs {
+    /// Path to the TOML configuration file.
+    #[arg(long)]
+    pub config: PathBuf,
+    /// Print allowlisted networks and exit. Does not spawn naabu or nmap.
+    #[arg(long)]
+    pub dry_run: bool,
+}
+
 #[derive(Serialize)]
 struct Report<'a> {
     services: &'a [Service],
     findings: &'a [Finding],
+}
+
+#[derive(Debug, Serialize)]
+pub struct ScanPlan {
+    pub dry_run: bool,
+    pub targets: Vec<String>,
+    pub ports: String,
+    pub note: &'static str,
+}
+
+pub async fn run_cli(args: &ScanArgs) -> anyhow::Result<()> {
+    let (config, allow) = crate::gate::load(&args.config)?;
+    if args.dry_run {
+        dry_run(&config, &allow)
+    } else {
+        run(&config, &allow).await
+    }
+}
+
+/// Allowlisted networks a scan would probe. No sockets are opened.
+pub fn plan(config: &Config, allow: &Allowlist) -> anyhow::Result<ScanPlan> {
+    let targets = active_targets(allow)?;
+    Ok(ScanPlan {
+        dry_run: true,
+        targets,
+        ports: config.scan.ports.clone(),
+        note: "no sockets opened; naabu and nmap were not started",
+    })
+}
+
+pub fn dry_run(config: &Config, allow: &Allowlist) -> anyhow::Result<()> {
+    let plan = plan(config, allow)?;
+    println!("{}", serde_json::to_string_pretty(&plan)?);
+    Ok(())
 }
 
 pub async fn run(config: &Config, allow: &Allowlist) -> anyhow::Result<()> {
@@ -171,4 +215,36 @@ fn pair_findings<'a>(
         }
     }
     pairs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dry_run_lists_allowlisted_networks_without_tools() {
+        let config = Config::parse(include_str!("../../../examples/lab.toml")).unwrap();
+        let allow = config.allowlist().unwrap();
+        let plan = plan(&config, &allow).unwrap();
+        assert!(plan.dry_run);
+        assert_eq!(plan.targets, vec!["192.0.2.0/24".to_owned()]);
+        assert!(plan.note.contains("no sockets opened"));
+        assert!(plan.note.contains("were not started"));
+    }
+
+    #[test]
+    fn dry_run_refuses_a_domain_only_allowlist() {
+        let config = Config::parse(
+            r#"
+            [project]
+            name = "lab"
+            [allowlist]
+            domains = ["example.com"]
+            "#,
+        )
+        .unwrap();
+        let allow = config.allowlist().unwrap();
+        let err = plan(&config, &allow).unwrap_err();
+        assert!(err.to_string().contains("CIDR"));
+    }
 }

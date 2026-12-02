@@ -1367,6 +1367,7 @@ name = "oxidian"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "clap",
  "oxidian-alert",
  "oxidian-api",

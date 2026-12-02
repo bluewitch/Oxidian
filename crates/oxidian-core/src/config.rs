@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use crate::allowlist::Allowlist;
 use crate::error::{AllowlistError, ConfigError};
+use crate::scope::ScopePolicy;
 
 /// Operator configuration. Secrets are not fields on this struct.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -178,6 +179,11 @@ impl Config {
     /// Allowlist for callers that only need to know whether work is authorized.
     pub fn allowlist(&self) -> Result<Allowlist, AllowlistError> {
         Allowlist::compile(&self.allowlist.domains, &self.allowlist.cidrs)?.require_non_empty()
+    }
+
+    /// Scope gate for the same non-empty allowlist. Does not open a socket.
+    pub fn scope(&self) -> Result<ScopePolicy, AllowlistError> {
+        Ok(ScopePolicy::new(self.allowlist()?))
     }
 
     fn validate(&self) -> Result<(), ConfigError> {

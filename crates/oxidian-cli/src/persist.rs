@@ -28,6 +28,18 @@ pub async fn store_services(services: &[Service]) -> anyhow::Result<Vec<(Uuid, S
     Ok(stored)
 }
 
+/// Findings already stored, or `None` when `OXIDIAN_DATABASE_URL` is unset.
+///
+/// An empty URL is treated as unset. A set URL that cannot be reached is an error.
+pub async fn load_findings() -> anyhow::Result<Option<Vec<Finding>>> {
+    let Some(url) = database_url() else {
+        return Ok(None);
+    };
+    let store = Store::connect(&url).await?;
+    store.migrate().await?;
+    Ok(Some(store.fetch_findings().await?))
+}
+
 pub async fn store_findings(pairs: &[(Uuid, &Finding)]) -> anyhow::Result<()> {
     if pairs.is_empty() {
         return Ok(());

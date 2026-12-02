@@ -6,18 +6,22 @@
 
 mod allowlist;
 mod config;
+mod drift;
 mod error;
 mod inventory;
 mod model;
+mod scope;
 
 pub use allowlist::{normalize_domain, Allowlist, Target};
 pub use config::{
     AllowlistSection, ApiSection, Config, DiscoverySection, IntelSection, ProjectSection,
     ScanSection,
 };
+pub use drift::{diff_findings, finding_key, FindingDrift};
 pub use error::{AllowlistError, ConfigError, InventoryError};
 pub use inventory::Inventory;
 pub use model::{Asset, AssetKind, Finding, Protocol, Service, Severity};
+pub use scope::{special_use, ScopeDecision, ScopePolicy, ScopeReason, SpecialUse};
 
 /// Canonical `CVE-YYYY-NNNN` form, or `None` when `raw` is not that shape.
 pub fn canonical_cve(raw: &str) -> Option<String> {
