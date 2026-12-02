@@ -50,6 +50,16 @@ curl -s -H "Authorization: Bearer $OXIDIAN_API_TOKEN" http://127.0.0.1:8080/find
 
 `OXIDIAN_DATABASE_URL` is optional for `discover` and `scan`. When it is set, those commands migrate and write the inventory. `serve` requires it. The Postgres password in `docker-compose.yml` is a local placeholder.
 
+```bash
+cargo run -p oxidian -- init
+cargo run -p oxidian -- scope-check --config oxidian.toml www.example.com
+cargo run -p oxidian -- scan --config oxidian.toml --dry-run
+cargo run -p oxidian -- sync --config oxidian.toml
+cargo run -p oxidian -- report --config oxidian.toml --diff --format text
+```
+
+`init` writes `oxidian.toml` (the same documentation ranges as the example) and refuses to overwrite it. `scope-check` exits non-zero when the domain or address is outside that file. `scan --dry-run` prints the allowlisted networks and does not start naabu or nmap. `sync` is the same feed download as `intel sync`. `report` reads the inventory when `OXIDIAN_DATABASE_URL` is set; `--diff` compares it with the previous snapshot.
+
 ## Example configuration
 
 [`examples/lab.toml`](examples/lab.toml) lists `example.com` and `192.0.2.0/24`. Those are documentation ranges (RFC 2606 and RFC 5737), not targets to probe. An optional product catalog lives at [`examples/advisories.json`](examples/advisories.json). Point `intel.advisories_path` at a file of that shape when you want `scan` to rank findings. The sample row uses a synthetic CVE id.
@@ -66,4 +76,4 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data flow, crate map, threat model, and roadmap.
+See [docs/SPEC.md](docs/SPEC.md) for the technical specification and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data flow, crate map, threat model, and roadmap.

@@ -2,6 +2,8 @@
 
 Oxidian is a self-hosted attack-surface mapper. An operator lists domains and networks they own. The tool records what it can see inside that allowlist and ranks services whose product and version fall inside a known vulnerable range, with extra weight for CISA Known Exploited Vulnerabilities (KEV) and FIRST EPSS.
 
+The technical specification, including the scope gate, read-only fingerprint design, and confidence tiers, is [SPEC.md](SPEC.md). This file is the map of the tree as it runs today.
+
 ## Goals
 
 - Inventory the operator's own names, addresses, and exposed services.
@@ -40,7 +42,7 @@ Oxidian is a self-hosted attack-surface mapper. An operator lists domains and ne
 | `oxidian-store` | sqlx Postgres pool and migrations |
 | `oxidian-api` | axum routes: `/health`, `/assets`, `/findings` |
 | `oxidian-alert` | Webhook body and POST |
-| `oxidian-cli` | `oxidian discover`, `scan`, `intel sync`, `serve` |
+| `oxidian-cli` | `init`, `scope-check`, `discover`, `scan` (`--dry-run`), `sync` / `intel sync`, `report` (`--diff`, `--format`), `serve` |
 
 The CLI is the composition root. Libraries do not shell out to each other. `oxidian-core` does not depend on HTTP, DNS, or SQL.
 
@@ -49,6 +51,8 @@ The CLI is the composition root. Libraries do not shell out to each other. `oxid
 `Target` is the operator's intent: a domain or a CIDR. It is not stored as an asset.
 
 `Allowlist` compiles those targets. A domain entry must be a registrable-style name (at least two labels, letters, digits, hyphens). A name is admitted when it equals a listed domain or is a subdomain across a dot boundary, so `example.com` admits `www.example.com` and rejects `notexample.com`. A CIDR of prefix length 0 is rejected. An address is admitted only when it falls inside a listed network. A network is admitted only when it is contained by a listed network.
+
+`ScopePolicy` is that allowlist as a gate. `check` classifies a domain, address, or CIDR. RFC1918, loopback, and the well-known cloud-metadata addresses are rejected unless a listed CIDR contains them. `validated_socket` returns a `SocketAddr` only when the name is in scope and the address was in the resolver's answer and inside an allowlisted CIDR. It does not open a socket. Discovery still filters DNS answers with `classify_addresses` before anything is stored.
 
 `Asset` is something observed: `domain`, `host` (name plus address), or `address`. `source` records whether it came from certificate transparency or DNS.
 
@@ -81,10 +85,12 @@ Both binaries must exist and be executable. A missing tool is an error that name
 
 ## Roadmap
 
-**v1 (this tree).** Allowlist and config. Passive discovery. Active scan wrappers. KEV and one-page EPSS sync with a disk cache. A stub NVD CVE API 2.0 client (URL builder plus a parser for one CVE document, no bulk crawl). Product and version matching. Postgres migrations. Bearer-token API. Webhook alert. CLI gates.
+**v1 (this tree).** Allowlist and `ScopePolicy`. Passive discovery. Active scan wrappers. KEV and one-page EPSS sync with a disk cache. A stub NVD CVE API 2.0 client (URL builder plus a parser for one CVE document, no bulk crawl). Product and version matching. Postgres migrations. Bearer-token API. Webhook alert. CLI gates: `init`, `scope-check`, `discover`, `scan` (including `--dry-run`), `sync`, `report` (`--diff`, `--format`), `serve`.
 
 **Later.**
 
+- Persist the confidence tier from [SPEC.md](SPEC.md) (`high` for an upstream banner, `verify_backport` for a distro package that may have shipped a fix without bumping the upstream version).
+- Passive TLS and HTTP metadata with rustls, beside the existing nmap XML ingestion. Still read-only, still behind `ScopePolicy`.
 - Shell out to nuclei for template checks, still allowlist-gated, still an argument array, still no exploit templates in the default set.
 - An MCP server implemented with `rmcp`, exposing read-only inventory tools to a local client.
 - Optional local-only AI summarization of findings. No cloud model calls in that design; the feature stays off unless the operator points it at a local runtime.
